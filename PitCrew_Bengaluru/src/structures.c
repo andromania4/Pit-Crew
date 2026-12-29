@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "structures.h"
 
 /* --------------------------- FIFO request queue --------------------------- */
@@ -155,6 +156,7 @@ void activity_push(ActivityStack *stack, int tick, const char *category, const c
 
     node->value.id = stack->next_id++;
     node->value.tick = tick;
+    node->value.timestamp = (long long)time(NULL);
     strncpy(node->value.category, category, sizeof(node->value.category) - 1);
     node->value.category[sizeof(node->value.category) - 1] = '\0';
     strncpy(node->value.message, message, sizeof(node->value.message) - 1);
