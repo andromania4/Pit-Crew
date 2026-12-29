@@ -51,8 +51,8 @@ static void print_state(void)
 
     printf("],\"logs\":[");
     for (int i = 0; i < log_count; i++) {
-        printf("%s{\"id\":%d,\"tick\":%d,\"category\":\"%s\",\"message\":\"%s\"}",
-            i ? "," : "", logs[i].id, logs[i].tick, logs[i].category, logs[i].message);
+        printf("%s{\"id\":%d,\"tick\":%d,\"timestamp\":%lld,\"category\":\"%s\",\"message\":\"%s\"}",
+            i ? "," : "", logs[i].id, logs[i].tick, logs[i].timestamp, logs[i].category, logs[i].message);
     }
     printf("]}\n");
     fflush(stdout);
