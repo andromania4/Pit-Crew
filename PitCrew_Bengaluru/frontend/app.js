@@ -28,6 +28,8 @@ let routeWorkerRunning = false;
 let manualPickupMarker = null;
 let manualDropMarker = null;
 let manualPickStep = 'pickup';
+let lastManualTrailLayer = null;
+let lastManualTrailRideId = null;
 
 const $ = id => document.getElementById(id);
 
@@ -43,11 +45,21 @@ function downloadFile(filename, content, mimeType) {
     URL.revokeObjectURL(url);
 }
 
+function formatTimestamp(epochSeconds) {
+    if (!epochSeconds) return '';
+    return new Date(epochSeconds * 1000).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    });
+}
+
 function downloadLogsCsv() {
     if (!latestState || !latestState.logs) return;
-    const header = 'id,tick,category,message';
+    const header = 'id,tick,time,category,message';
     const rows = latestState.logs.map(l =>
-        `${l.id},${l.tick},"${l.category}","${String(l.message).replace(/"/g, '""')}"`
+        `${l.id},${l.tick},"${formatTimestamp(l.timestamp)}","${l.category}","${String(l.message).replace(/"/g, '""')}"`
     );
     downloadFile('pitcrew_activity_logs.csv', [header, ...rows].join('\n'), 'text/csv;charset=utf-8');
 }
@@ -235,6 +247,42 @@ async function fetchAndDrawRoute(ride) {
     }
 }
 
+function clearLastManualTrail() {
+    if (lastManualTrailLayer) {
+        map.removeLayer(lastManualTrailLayer);
+        lastManualTrailLayer = null;
+    }
+    lastManualTrailRideId = null;
+}
+
+async function drawLastManualTrail(ride) {
+    const from = places[ride.from];
+    const to = places[ride.to];
+    if (!from || !to) return;
+
+    clearLastManualTrail();
+    lastManualTrailRideId = ride.id;
+    const label = `Last manual ride #${ride.id} · D${ride.driver}: ${from.name} → ${to.name}`;
+    const style = { color: '#22c55e', weight: 4, opacity: 0.9, dashArray: '8 6' };
+    const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
+
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Route service unavailable');
+        const data = await response.json();
+        if (!data.routes || !data.routes.length) throw new Error('No route returned');
+        if (lastManualTrailRideId !== ride.id) return;
+        lastManualTrailLayer = L.geoJSON(data.routes[0].geometry, { style })
+            .addTo(map)
+            .bindTooltip(label, { sticky: true });
+    } catch (_error) {
+        if (lastManualTrailRideId !== ride.id) return;
+        lastManualTrailLayer = L.polyline([[from.lat, from.lon], [to.lat, to.lon]], style)
+            .addTo(map)
+            .bindTooltip(label, { sticky: true });
+    }
+}
+
 function renderMap(state) {
     driverMarkers.forEach(marker => map.removeLayer(marker));
     requestMarkers.forEach(marker => map.removeLayer(marker));
@@ -266,6 +314,13 @@ function renderMap(state) {
         requestMarkers.push(L.marker([to.lat, to.lon]).addTo(map).bindPopup(`Ride ${ride.id}: drop-off · ${to.name}`));
         drawRideRoute(ride);
     });
+
+    const lastManual = (state.history || []).find(ride => ride.manual);
+    if (!lastManual) {
+        clearLastManualTrail();
+    } else if (lastManual.id !== lastManualTrailRideId) {
+        drawLastManualTrail(lastManual);
+    }
 }
 
 function renderTree(state) {
@@ -324,7 +379,8 @@ function render(state) {
     $('queued').textContent = stats.queued;
     $('surge').textContent = `${(stats.surgePercent / 100).toFixed(2)}×`;
     $('surgeHint').textContent = stats.surgePercent >= 175 ? 'Very high demand' : stats.surgePercent >= 125 ? 'Demand elevated' : 'Normal demand';
-    $('tickText').textContent = `TICK ${stats.tick}`;
+    const serverClock = formatTimestamp(stats.serverTime);
+    $('tickText').textContent = serverClock ? `TICK ${stats.tick} · ${serverClock}` : `TICK ${stats.tick}`;
     $('statusText').textContent = stats.running ? 'RUNNING' : 'PAUSED';
     $('statusLamp').classList.toggle('running', stats.running);
     $('driverCount').textContent = `${state.drivers.length} TOTAL`;
@@ -353,9 +409,11 @@ function render(state) {
 
     const logs = state.logs || [];
     $('activityLog').classList.toggle('empty', !logs.length);
-    $('activityLog').innerHTML = logs.length ? logs.map(log =>
-        `<div class="log-row"><small>T${log.tick}</small><span class="log-tag ${log.category}">${log.category}</span><span>${log.message}</span></div>`
-    ).join('') : 'No activity yet.';
+    $('activityLog').innerHTML = logs.length ? logs.map(log => {
+        const ts = formatTimestamp(log.timestamp);
+        const timeSub = ts ? `<div style="font-size:9px;opacity:.72;line-height:1.15">${ts}</div>` : '';
+        return `<div class="log-row"><small>T${log.tick}${timeSub}</small><span class="log-tag ${log.category}">${log.category}</span><span>${log.message}</span></div>`;
+    }).join('') : 'No activity yet.';
 
     renderMap(state);
     renderTree(state);
@@ -401,9 +459,18 @@ async function makeBooking() {
     if (state) {
         const latestLog = (state.logs && state.logs[0]) ? state.logs[0] : null;
         const wasQueued = Boolean(latestLog && latestLog.category === 'MANUAL' && latestLog.message.includes('queued'));
-        $('bookingMessage').textContent = wasQueued
-            ? `Manual ride queued (all drivers busy): ${places[pickup].name} → ${places[drop].name}. Check Activity Log.`
-            : `Manual ride completed: ${places[pickup].name} → ${places[drop].name}. Check Activity Log & History.`;
+        if (wasQueued) {
+            $('bookingMessage').textContent =
+                `Manual ride queued (all drivers busy): ${places[pickup].name} → ${places[drop].name}. Check Activity Log.`;
+        } else {
+            const lastManual = (state.history || []).find(ride => ride.manual && ride.from === pickup && ride.to === drop)
+                || (state.history || []).find(ride => ride.manual);
+            const driverLabel = lastManual ? `Driver D${lastManual.driver}` : 'Driver assigned';
+            const distMatch = latestLog && latestLog.message ? latestLog.message.match(/\(([^)]+)\)/) : null;
+            const distNote = distMatch ? ` (${distMatch[1]})` : '';
+            $('bookingMessage').textContent =
+                `Assigned ${driverLabel} · ${places[pickup].name} → ${places[drop].name}${distNote}.`;
+        }
         $('bookingMessage').className = 'message success';
     }
 }
