@@ -34,6 +34,7 @@ typedef struct {
 typedef struct {
     int id;
     int tick;
+    long long timestamp;
     char category[24];
     char message[LOG_MSG_LEN];
 } ActivityLog;
