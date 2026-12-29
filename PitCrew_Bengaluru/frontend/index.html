@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pit Crew | Bengaluru Dispatch</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+    <main class="app-shell">
+        <header class="topbar">
+            <div><div class="eyebrow">CITY MOBILITY / DISPATCH OPERATIONS</div><h1>PIT <span>CREW</span></h1><p>Bengaluru ride allocation simulator · 16 zones · LIFO ActivityStack</p></div>
+            <div class="live-status"><i id="statusLamp"></i><span id="statusText">PAUSED</span><small id="tickText">TICK 0</small></div>
+        </header>
+
+        <section class="metrics">
+            <article><label>REQUESTS</label><strong id="requests">0</strong><small>Manual + automatic</small></article>
+            <article><label>ASSIGNED</label><strong id="assigned">0</strong><small>Drivers dispatched</small></article>
+            <article><label>COMPLETED</label><strong id="completed">0</strong><small>Delivered rides</small></article>
+            <article><label>WAITING QUEUE</label><strong id="queued">0</strong><small>FIFO requests</small></article>
+            <article class="surge-card"><label>DEMAND PRESSURE</label><strong id="surge">1.00×</strong><small id="surgeHint">Normal demand</small></article>
+        </section>
+
+        <nav class="toolbar">
+            <div class="button-group"><button class="primary" data-action="start">▶ Start</button><button data-action="pause">Ⅱ Pause</button><button data-action="tick">+ Next tick</button><button data-action="add">＋ Add driver</button><button data-action="undo">↶ Undo</button><button class="danger" data-action="reset">Reset</button></div>
+            <div class="button-group"><button id="downloadLogsCsvBtn">↓ Logs CSV</button><button id="downloadLogsJsonBtn">↓ Logs JSON</button><button id="downloadDriversCsvBtn">↓ Drivers CSV</button><button id="mapButton">▦ Map</button><button id="treeButton">⌘ Tree visualizer</button></div>
+        </nav>
+
+        <section class="workspace">
+            <article class="panel map-panel">
+                <div class="panel-heading"><div><div class="eyebrow">LIVE SERVICE AREA</div><h2>Bengaluru city map (16 zones)</h2></div><span class="map-tag">OPENSTREETMAP</span></div>
+                <div id="cityMap"></div>
+                <div class="map-legend"><span><i class="dot available"></i>Available driver</span><span><i class="dot busy"></i>Busy driver</span><span><i class="dot pickup"></i>Pickup</span><span><i class="dot drop"></i>Drop-off</span></div>
+                <div class="attribution">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> · ODbL · Routes via OSRM</div>
+            </article>
+
+            <aside class="side-column">
+                <article class="panel booking-panel">
+                    <div class="eyebrow">MANUAL DISPATCH</div><h2>Request a ride</h2>
+                    <p class="muted">Click directly on the map or choose from 16 zones. Moves the driver immediately and logs to the ActivityStack without starting ticks.</p>
+                    <label for="pickup">Pickup</label><select id="pickup"></select>
+                    <label for="drop">Destination</label><select id="drop"></select>
+                    <button id="requestButton" class="primary full">Request driver</button>
+                    <button id="clearPinsButton" type="button" class="full">Clear map pins</button>
+                    <div id="bookingMessage" class="message">Click anywhere on the map to pin pickup, then destination.</div>
+                </article>
+                <article class="panel fleet-panel">
+                    <div class="panel-heading"><div><div class="eyebrow">FLEET STATUS</div><h2>Drivers</h2></div><b id="driverCount">8 TOTAL</b></div>
+                    <div id="driverList" class="driver-list"></div>
+                </article>
+            </aside>
+        </section>
+
+        <section class="bottom-grid three-col">
+            <article class="panel"><div class="panel-heading"><div><div class="eyebrow">IN PROGRESS</div><h2>Active rides</h2></div><b id="activeCount">0</b></div><div id="activeRides" class="ride-list empty">No active rides.</div></article>
+            <article class="panel"><div class="panel-heading"><div><div class="eyebrow">DOUBLY LINKED LIST</div><h2>Ride history</h2></div></div><div id="history" class="ride-list empty">No completed rides.</div></article>
+            <article class="panel"><div class="panel-heading"><div><div class="eyebrow">LIFO ACTIVITY STACK</div><h2>Activity log</h2></div><b id="logCount">0</b></div><div id="activityLog" class="ride-list empty">No activity yet.</div></article>
+        </section>
+        <footer>ENGINE: MODULAR C11 · FRONTEND: HTML + CSS + JAVASCRIPT · ROUTE PREVIEW: OSRM DEMO · MAP DATA: OPENSTREETMAP</footer>
+    </main>
+
+    <div id="treeModal" class="modal hidden"><section class="modal-card"><div class="modal-heading"><div><div class="eyebrow">SPATIAL INDEX</div><h2>Quadtree visualizer</h2></div><button id="closeTree">✕</button></div><p class="muted">A visual subdivision of the service area showing the current driver points.</p><div id="treeView" class="tree-view"></div></section></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

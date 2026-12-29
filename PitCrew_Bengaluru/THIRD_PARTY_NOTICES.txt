@@ -1,0 +1,21 @@
+THIRD-PARTY NOTICES
+===================
+
+OpenStreetMap
+-------------
+Map data © OpenStreetMap contributors, licensed under the Open Database License
+(ODbL). Attribution is displayed in the application.
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/copyright/en
+
+Leaflet
+-------
+Leaflet is an open-source JavaScript mapping library, distributed under the
+BSD 2-Clause License.
+https://leafletjs.com/
+
+OSRM
+----
+Street-route previews use the public OSRM demo service. Its usage policy and
+availability limits apply. It is not a guaranteed production routing service.
+https://router.project-osrm.org/

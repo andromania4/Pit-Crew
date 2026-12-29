@@ -1,0 +1,36 @@
+PIT CREW - DEPLOY ON RENDER (DOCKER)
+====================================
+
+This copy keeps the exact same C11 engine and exact same UI/map.
+It is configured to build on Linux in Docker and bind to Render's PORT env var.
+Your localhost backup (PitCrew_Bengaluru_v4.zip) is untouched.
+
+STEPS TO DEPLOY ON RENDER
+-------------------------
+1. Extract PitCrew_Bengaluru_Render.zip.
+2. Create a new GitHub repository and upload the contents of the
+   "PitCrew_Bengaluru" folder so that Dockerfile, render.yaml, src/, and
+   frontend/ are at the root of the repo.
+3. Go to https://dashboard.render.com and sign in with GitHub.
+4. Either:
+   - Click "New +" -> "Blueprint" -> select your repo (uses render.yaml), OR
+   - Click "New +" -> "Web Service" -> select your repo ->
+     Runtime: Docker
+     Instance Type: Free
+     Health Check Path: /healthz
+5. Click Deploy. Render compiles the C backend in Docker (takes ~1 minute)
+   and gives you a live https://...onrender.com URL.
+
+OPTIONAL LOCAL DOCKER TEST
+--------------------------
+docker build -t pitcrew .
+docker run -p 8765:8765 pitcrew
+Then open http://127.0.0.1:8765
+
+NOTES
+-----
+- Free tier sleeps after ~15 minutes of inactivity and wakes in ~30-60s.
+- All visitors share the same live in-memory simulation state (resetting or
+  dispatching affects everyone currently viewing the link).
+- Whenever the container restarts, the simulation resets to TICK 0 with 8 drivers.
+- Still works locally on Windows with Build-Engine.bat and Run-Pit-Crew.bat.

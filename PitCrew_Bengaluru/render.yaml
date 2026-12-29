@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: pitcrew-bengaluru
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
