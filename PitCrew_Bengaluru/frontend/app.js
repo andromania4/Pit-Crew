@@ -27,9 +27,13 @@ const routeQueue = [];
 let routeWorkerRunning = false;
 let manualPickupMarker = null;
 let manualDropMarker = null;
+let manualPickupCoords = null;
+let manualDropCoords = null;
 let manualPickStep = 'pickup';
 let lastManualTrailLayer = null;
 let lastManualTrailRideId = null;
+let pendingManualCoords = null;
+const exactCoordsByRideId = new Map();
 
 const $ = id => document.getElementById(id);
 
@@ -132,6 +136,7 @@ function setManualPoint(role, lat, lng, snappedIndex = null) {
 
     if (role === 'pickup') {
         $('pickup').value = String(index);
+        manualPickupCoords = { lat, lon: lng, index };
         if (manualPickupMarker) map.removeLayer(manualPickupMarker);
         manualPickupMarker = L.circleMarker([lat, lng], {
             radius: 8, color: '#ffffff', fillColor: '#38bdf8', fillOpacity: 1, weight: 2
@@ -141,6 +146,7 @@ function setManualPoint(role, lat, lng, snappedIndex = null) {
         $('bookingMessage').className = 'message';
     } else {
         $('drop').value = String(index);
+        manualDropCoords = { lat, lon: lng, index };
         if (manualDropMarker) map.removeLayer(manualDropMarker);
         manualDropMarker = L.circleMarker([lat, lng], {
             radius: 8, color: '#ffffff', fillColor: '#fb7185', fillOpacity: 1, weight: 2
@@ -160,6 +166,8 @@ function clearManualPins() {
         map.removeLayer(manualDropMarker);
         manualDropMarker = null;
     }
+    manualPickupCoords = null;
+    manualDropCoords = null;
     manualPickStep = 'pickup';
     $('bookingMessage').textContent = 'Map pins cleared. Click map to pin pickup, then destination.';
     $('bookingMessage').className = 'message';
@@ -256,13 +264,17 @@ function clearLastManualTrail() {
 }
 
 async function drawLastManualTrail(ride) {
-    const from = places[ride.from];
-    const to = places[ride.to];
-    if (!from || !to) return;
+    const fromPlace = places[ride.from];
+    const toPlace = places[ride.to];
+    if (!fromPlace || !toPlace) return;
+
+    const exact = exactCoordsByRideId.get(ride.id);
+    const from = exact ? exact.from : { lat: fromPlace.lat, lon: fromPlace.lon };
+    const to = exact ? exact.to : { lat: toPlace.lat, lon: toPlace.lon };
 
     clearLastManualTrail();
     lastManualTrailRideId = ride.id;
-    const label = `Last manual ride #${ride.id} · D${ride.driver}: ${from.name} → ${to.name}`;
+    const label = `Last manual ride #${ride.id} · D${ride.driver}: ${fromPlace.name} → ${toPlace.name}`;
     const style = { color: '#22c55e', weight: 4, opacity: 0.9, dashArray: '8 6' };
     const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson`;
 
@@ -272,9 +284,19 @@ async function drawLastManualTrail(ride) {
         const data = await response.json();
         if (!data.routes || !data.routes.length) throw new Error('No route returned');
         if (lastManualTrailRideId !== ride.id) return;
-        lastManualTrailLayer = L.geoJSON(data.routes[0].geometry, { style })
-            .addTo(map)
-            .bindTooltip(label, { sticky: true });
+
+        // Anchor the start and end of the rendered trail directly onto the exact clicked pins.
+        const geometry = data.routes[0].geometry;
+        if (geometry && geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) {
+            const coords = [[from.lon, from.lat], ...geometry.coordinates, [to.lon, to.lat]];
+            lastManualTrailLayer = L.geoJSON({ type: 'LineString', coordinates: coords }, { style })
+                .addTo(map)
+                .bindTooltip(label, { sticky: true });
+        } else {
+            lastManualTrailLayer = L.geoJSON(geometry, { style })
+                .addTo(map)
+                .bindTooltip(label, { sticky: true });
+        }
     } catch (_error) {
         if (lastManualTrailRideId !== ride.id) return;
         lastManualTrailLayer = L.polyline([[from.lat, from.lon], [to.lat, to.lon]], style)
@@ -317,9 +339,22 @@ function renderMap(state) {
 
     const lastManual = (state.history || []).find(ride => ride.manual);
     if (!lastManual) {
+        exactCoordsByRideId.clear();
         clearLastManualTrail();
-    } else if (lastManual.id !== lastManualTrailRideId) {
-        drawLastManualTrail(lastManual);
+    } else {
+        if (pendingManualCoords &&
+            pendingManualCoords.pickup === lastManual.from &&
+            pendingManualCoords.drop === lastManual.to &&
+            lastManual.id !== lastManualTrailRideId) {
+            exactCoordsByRideId.set(lastManual.id, {
+                from: pendingManualCoords.from,
+                to: pendingManualCoords.to
+            });
+            pendingManualCoords = null;
+        }
+        if (lastManual.id !== lastManualTrailRideId) {
+            drawLastManualTrail(lastManual);
+        }
     }
 }
 
@@ -455,7 +490,18 @@ async function makeBooking() {
         $('bookingMessage').className = 'message error';
         return;
     }
+    pendingManualCoords = {
+        pickup,
+        drop,
+        from: (manualPickupCoords && manualPickupCoords.index === pickup)
+            ? { lat: manualPickupCoords.lat, lon: manualPickupCoords.lon }
+            : { lat: places[pickup].lat, lon: places[pickup].lon },
+        to: (manualDropCoords && manualDropCoords.index === drop)
+            ? { lat: manualDropCoords.lat, lon: manualDropCoords.lon }
+            : { lat: places[drop].lat, lon: places[drop].lon }
+    };
     const state = await command('request', { pickup, drop, source: 'manual' });
+    pendingManualCoords = null;
     if (state) {
         const latestLog = (state.logs && state.logs[0]) ? state.logs[0] : null;
         const wasQueued = Boolean(latestLog && latestLog.category === 'MANUAL' && latestLog.message.includes('queued'));
@@ -489,6 +535,20 @@ document.querySelectorAll('[data-action]').forEach(button => {
     });
 });
 
+$('pickup').addEventListener('change', () => {
+    manualPickupCoords = null;
+    if (manualPickupMarker) {
+        map.removeLayer(manualPickupMarker);
+        manualPickupMarker = null;
+    }
+});
+$('drop').addEventListener('change', () => {
+    manualDropCoords = null;
+    if (manualDropMarker) {
+        map.removeLayer(manualDropMarker);
+        manualDropMarker = null;
+    }
+});
 $('requestButton').addEventListener('click', makeBooking);
 $('clearPinsButton').addEventListener('click', clearManualPins);
 $('downloadLogsCsvBtn').addEventListener('click', downloadLogsCsv);
