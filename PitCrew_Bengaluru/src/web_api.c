@@ -240,11 +240,12 @@ static const char *build_state_json(void)
     if (!append_fmt(state_buffer, cap, &used,
         "{\"stats\":{\"tick\":%d,\"arrivals\":%d,\"assigned\":%d,"
         "\"completed\":%d,\"queued\":%d,\"drivers\":%d,\"active\":%d,"
-        "\"undo\":%d,\"logs\":%d,\"running\":%s,\"surgePercent\":%d},\"drivers\":[",
+        "\"undo\":%d,\"logs\":%d,\"running\":%s,\"surgePercent\":%d,\"serverTime\":%lld},\"drivers\":[",
         stats.tick, stats.arrivals, stats.assigned, stats.completed,
         stats.queued, stats.driver_count, stats.active_count,
         stats.undo_count, stats.log_count,
-        stats.running ? "true" : "false", stats.surge_percent)) {
+        stats.running ? "true" : "false", stats.surge_percent,
+        (long long)time(NULL))) {
         return "{}";
     }
 
@@ -293,8 +294,8 @@ static const char *build_state_json(void)
 
     for (int i = 0; i < log_count; i++) {
         if (!append_fmt(state_buffer, cap, &used,
-                "%s{\"id\":%d,\"tick\":%d,\"category\":\"",
-                i == 0 ? "" : ",", logs[i].id, logs[i].tick) ||
+                "%s{\"id\":%d,\"tick\":%d,\"timestamp\":%lld,\"category\":\"",
+                i == 0 ? "" : ",", logs[i].id, logs[i].tick, logs[i].timestamp) ||
             !append_json_escaped(state_buffer, cap, &used, logs[i].category) ||
             !append_fmt(state_buffer, cap, &used, "\",\"message\":\"") ||
             !append_json_escaped(state_buffer, cap, &used, logs[i].message) ||
